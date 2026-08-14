@@ -4,8 +4,9 @@ import { createRepositories } from "./repositories.js";
 const demoContractId = "CDRIPSWAVEDEMO000000000000000000000000000000000000000000000000";
 
 export function seedDemoData(db: AppDatabase) {
-  const existing = db.prepare("SELECT COUNT(*) as count FROM contracts").get() as { count: number };
-  if (existing.count > 0) return;
+  const result = db.db.exec("SELECT COUNT(*) as count FROM contracts");
+  const existing = Number(result[0]?.values[0]?.[0] ?? 0);
+  if (existing > 0) return;
 
   const repos = createRepositories(db);
   repos.createContract({

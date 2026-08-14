@@ -1,7 +1,7 @@
 import type { AppDatabase } from "./database.js";
 
 export function migrate(db: AppDatabase) {
-  db.exec(`
+  db.db.exec(`
     CREATE TABLE IF NOT EXISTS contracts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       network TEXT NOT NULL CHECK (network IN ('testnet', 'mainnet')),
@@ -40,4 +40,5 @@ export function migrate(db: AppDatabase) {
       UNIQUE(network, contract_id)
     );
   `);
+  db.persist();
 }

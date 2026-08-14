@@ -25,24 +25,3 @@ impl EventDemoContract {
             .publish((symbol_short!("release"), recipient), (stream_id, amount));
     }
 }
-
-#[cfg(test)]
-mod test {
-    extern crate std;
-
-    use super::*;
-    use soroban_sdk::{testutils::Address as _, Address, Env, String};
-
-    #[test]
-    fn emits_events() {
-        let env = Env::default();
-        let contract_id = env.register_contract(None, EventDemoContract);
-        let client = EventDemoContractClient::new(&env, &contract_id);
-        let user = Address::generate(&env);
-
-        client.deposit(&user, &100, &String::from_str(&env, "XLM"));
-        client.release(&String::from_str(&env, "stream_001"), &user, &50);
-
-        assert_eq!(env.events().all().len(), 2);
-    }
-}

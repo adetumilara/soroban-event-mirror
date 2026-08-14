@@ -6,7 +6,7 @@ import { migrate } from "./db/schema.js";
 import { createSorobanProvider } from "./services/sorobanProvider.js";
 import { createSyncService } from "./services/syncService.js";
 
-const db = openDatabase();
+const db = await openDatabase();
 migrate(db);
 seedDemoData(db);
 

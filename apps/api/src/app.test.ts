@@ -7,8 +7,8 @@ import { migrate } from "./db/schema.js";
 import { MockSorobanProvider } from "./services/sorobanProvider.js";
 import { createSyncService } from "./services/syncService.js";
 
-function testApp() {
-  const db = openDatabase(":memory:");
+async function testApp() {
+  const db = await openDatabase(":memory:");
   migrate(db);
   const repos = createRepositories(db);
   return createApp(repos, createSyncService(repos, new MockSorobanProvider()));
@@ -16,13 +16,13 @@ function testApp() {
 
 describe("api", () => {
   it("reports health", async () => {
-    const response = await request(testApp()).get("/health");
+    const response = await request(await testApp()).get("/health");
     expect(response.status).toBe(200);
     expect(response.body.ok).toBe(true);
   });
 
   it("registers a contract and syncs mock events", async () => {
-    const app = testApp();
+    const app = await testApp();
     await request(app)
       .post("/contracts")
       .send({ network: "testnet", contractId: "CDEMO00000000000000000000000000000000000000000000000000000000000" })
