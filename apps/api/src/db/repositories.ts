@@ -1,5 +1,14 @@
 import type { AppDatabase } from "./database.js";
-import type { EventQuery, MirrorContract, MirrorEvent, Network, ProviderEvent, SyncCheckpoint } from "../types.js";
+import type {
+  ContractDetail,
+  EventQuery,
+  MirrorContract,
+  MirrorEvent,
+  Network,
+  ProviderEvent,
+  SyncCheckpoint,
+  SyncRun
+} from "../types.js";
 
 type DbParam = string | number | null;
 
@@ -21,6 +30,7 @@ const eventSelect = `
   payload_json as payloadJson,
   tx_hash as txHash,
   event_index as eventIndex,
+  source,
   created_at as createdAt
 `;
 
@@ -49,6 +59,29 @@ export function createRepositories(db: AppDatabase) {
       return all<MirrorContract>(db, `SELECT ${contractSelect} FROM contracts ORDER BY created_at DESC`);
     },
 
+    getContract(id: number): ContractDetail | null {
+      const contract = first<MirrorContract>(db, `SELECT ${contractSelect} FROM contracts WHERE id = ?`, [id]);
+      if (!contract) return null;
+
+      const counts = first<{ eventCount: number; latestEventLedger: number | null; latestEventAt: string | null }>(db, `
+        SELECT COUNT(*) as eventCount, MAX(ledger) as latestEventLedger, MAX(ledger_closed_at) as latestEventAt
+        FROM events
+        WHERE network = ? AND contract_id = ?
+      `, [contract.network, contract.contractId])!;
+
+      const checkpoint = this.getCheckpoint(contract.network, contract.contractId) ?? null;
+      const recentTopics = all<{ topic: string; count: number }>(db, `
+        SELECT topic, COUNT(*) as count
+        FROM events
+        WHERE network = ? AND contract_id = ?
+        GROUP BY topic
+        ORDER BY count DESC, topic ASC
+        LIMIT 6
+      `, [contract.network, contract.contractId]);
+
+      return { ...contract, ...counts, checkpoint, recentTopics };
+    },
+
     listEvents(query: EventQuery) {
       const clauses: string[] = [];
       const params: DbParam[] = [];
@@ -65,6 +98,14 @@ export function createRepositories(db: AppDatabase) {
         clauses.push("topic LIKE ?");
         params.push(`%${query.topic}%`);
       }
+      if (query.txHash) {
+        clauses.push("tx_hash LIKE ?");
+        params.push(`%${query.txHash}%`);
+      }
+      if (query.source) {
+        clauses.push("source = ?");
+        params.push(query.source);
+      }
       if (query.fromLedger !== undefined) {
         clauses.push("ledger >= ?");
         params.push(query.fromLedger);
@@ -72,6 +113,14 @@ export function createRepositories(db: AppDatabase) {
       if (query.toLedger !== undefined) {
         clauses.push("ledger <= ?");
         params.push(query.toLedger);
+      }
+      if (query.fromDate) {
+        clauses.push("ledger_closed_at >= ?");
+        params.push(query.fromDate);
+      }
+      if (query.toDate) {
+        clauses.push("ledger_closed_at <= ?");
+        params.push(query.toDate);
       }
       params.push(query.limit ?? 50);
 
@@ -103,8 +152,8 @@ export function createRepositories(db: AppDatabase) {
         for (const event of events) {
           db.db.run(`
             INSERT OR IGNORE INTO events (
-              network, contract_id, ledger, ledger_closed_at, topic, payload_json, tx_hash, event_index
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+              network, contract_id, ledger, ledger_closed_at, topic, payload_json, tx_hash, event_index, source
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
           `, [
             event.network,
             event.contractId,
@@ -113,7 +162,8 @@ export function createRepositories(db: AppDatabase) {
             event.topic,
             JSON.stringify(event.payload),
             event.txHash,
-            event.eventIndex
+            event.eventIndex,
+            event.source
           ]);
           inserted += db.db.getRowsModified();
         }
@@ -144,6 +194,74 @@ export function createRepositories(db: AppDatabase) {
       db.persist();
     },
 
+    createSyncRun(provider: "mock" | "rpc") {
+      db.db.run(`
+        INSERT INTO sync_runs (provider, status)
+        VALUES (?, 'running')
+      `, [provider]);
+      db.persist();
+      return Number(first<{ id: number }>(db, "SELECT MAX(id) as id FROM sync_runs")!.id);
+    },
+
+    finishSyncRun(input: {
+      id: number;
+      status: "success" | "failed";
+      contractsScanned: number;
+      fetchedEvents: number;
+      insertedEvents: number;
+      error?: string | null;
+    }) {
+      db.db.run(`
+        UPDATE sync_runs
+        SET status = ?, contracts_scanned = ?, fetched_events = ?, inserted_events = ?, error = ?, finished_at = datetime('now')
+        WHERE id = ?
+      `, [
+        input.status,
+        input.contractsScanned,
+        input.fetchedEvents,
+        input.insertedEvents,
+        input.error ?? null,
+        input.id
+      ]);
+      db.persist();
+      return this.getSyncRun(input.id)!;
+    },
+
+    getSyncRun(id: number) {
+      return first<SyncRun>(db, `
+        SELECT
+          id,
+          provider,
+          status,
+          contracts_scanned as contractsScanned,
+          fetched_events as fetchedEvents,
+          inserted_events as insertedEvents,
+          error,
+          started_at as startedAt,
+          finished_at as finishedAt
+        FROM sync_runs
+        WHERE id = ?
+      `, [id]);
+    },
+
+    listSyncRuns(limit = 10) {
+      return all<SyncRun>(db, `
+        SELECT
+          id,
+          provider,
+          status,
+          contracts_scanned as contractsScanned,
+          fetched_events as fetchedEvents,
+          inserted_events as insertedEvents,
+          error,
+          started_at as startedAt,
+          finished_at as finishedAt
+        FROM sync_runs
+        ORDER BY id DESC
+        LIMIT ?
+      `, [limit]);
+    },
+
     stats() {
       const contracts = first<{ count: number }>(db, "SELECT COUNT(*) as count FROM contracts")!;
       const events = first<{ count: number }>(db, "SELECT COUNT(*) as count FROM events")!;
@@ -156,7 +274,8 @@ export function createRepositories(db: AppDatabase) {
         mirroredContracts: contracts.count,
         storedEvents: events.count,
         latestLedger: checkpoint.latestLedger ?? 0,
-        lastSyncTime: checkpoint.lastSyncTime
+        lastSyncTime: checkpoint.lastSyncTime,
+        provider: (process.env.SOROBAN_PROVIDER === "rpc" ? "rpc" : "mock") as "mock" | "rpc"
       };
     }
   };

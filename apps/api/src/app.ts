@@ -14,7 +14,11 @@ export function createApp(
   app.use(express.json());
 
   app.get("/health", (_req, res) => {
-    res.json({ ok: true, service: "soroban-event-mirror-api" });
+    res.json({
+      ok: true,
+      service: "soroban-event-mirror-api",
+      provider: process.env.SOROBAN_PROVIDER === "rpc" ? "rpc" : "mock"
+    });
   });
 
   app.get("/stats", (_req, res) => {
@@ -31,6 +35,11 @@ export function createApp(
     } catch (error) {
       next(error);
     }
+  });
+
+  app.get("/sync/runs", (req, res) => {
+    const limit = Number(req.query.limit ?? 10);
+    res.json({ runs: repos.listSyncRuns(Number.isInteger(limit) ? limit : 10) });
   });
 
   app.use((error: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {

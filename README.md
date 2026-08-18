@@ -12,10 +12,11 @@ This project gives teams a lean reference implementation they can run locally, f
 
 - React + Vite developer console in `apps/web`
 - Node.js + TypeScript API in `apps/api`
-- SQLite-backed storage for contracts, events, and sync checkpoints
-- REST endpoints for health checks, contract registration, event search, event lookup, and manual sync
-- Mock Soroban event provider so the project runs without network credentials
-- Minimal Rust Soroban contract in `contracts/event-demo` that emits test events
+- SQLite-backed storage for contracts, normalized events, sync checkpoints, and sync run history
+- REST endpoints for health checks, contract registration/detail, event search/detail, manual sync, and sync history
+- Mock Soroban event provider with realistic stream lifecycle events so the project runs without network credentials
+- React console with contract detail, event filters, event detail drawer, provider status, and sync activity
+- Minimal Rust Soroban stream contract in `contracts/event-demo` that emits test events
 - Architecture, API, data model, Wave application, and roadmap docs
 
 The RPC integration is deliberately abstracted. The default provider is a mock; production Soroban RPC polling is listed in the roadmap and backlog.
@@ -52,7 +53,8 @@ The API creates `apps/api/data/soroban-event-mirror.db` automatically and seeds 
 ```bash
 curl http://localhost:8787/health
 curl http://localhost:8787/contracts
-curl "http://localhost:8787/events?network=testnet"
+curl "http://localhost:8787/events?network=testnet&source=mock"
+curl http://localhost:8787/sync/runs
 curl -X POST http://localhost:8787/contracts \
   -H "Content-Type: application/json" \
   -d "{\"network\":\"testnet\",\"contractId\":\"CDRIPSWAVEDEMO000000000000000000000000000000000000000000000000\",\"label\":\"Drips Wave Demo\"}"
@@ -61,7 +63,9 @@ curl -X POST http://localhost:8787/sync/run
 
 ## Example Contract
 
-`contracts/event-demo` contains a small Soroban contract with methods that emit deposit and release events. It is meant to help contributors test event topics, payload normalization, and replay behavior once real RPC ingestion is added.
+`contracts/event-demo` contains a small Soroban stream lifecycle contract with methods for starting, depositing into, releasing from, and cancelling streams. It is meant to help contributors test event topics, payload normalization, and replay behavior once real RPC ingestion is added.
+
+See [contracts/event-demo/README.md](contracts/event-demo/README.md) for the emitted topics and payloads.
 
 ## Project Layout
 
@@ -77,7 +81,7 @@ docs                  Architecture, API, data model, roadmap, Wave notes
 
 Soroban Event Mirror is small enough for incremental open-source contributions and useful enough to become shared infrastructure. It has natural contributor work across docs, frontend, APIs, storage, Soroban RPC integration, indexing semantics, and deployment.
 
-See [docs/wave-application.md](docs/wave-application.md) and [docs/roadmap.md](docs/roadmap.md) for the proposed Wave scope.
+See [docs/wave-application.md](docs/wave-application.md), [docs/local-demo.md](docs/local-demo.md), [docs/rpc-provider-plan.md](docs/rpc-provider-plan.md), and [docs/roadmap.md](docs/roadmap.md) for the proposed Wave scope.
 
 ## Contributing
 

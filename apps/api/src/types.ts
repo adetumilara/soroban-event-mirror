@@ -8,6 +8,14 @@ export interface MirrorContract {
   createdAt: string;
 }
 
+export interface ContractDetail extends MirrorContract {
+  eventCount: number;
+  latestEventLedger: number | null;
+  latestEventAt: string | null;
+  checkpoint: SyncCheckpoint | null;
+  recentTopics: Array<{ topic: string; count: number }>;
+}
+
 export interface MirrorEvent {
   id: number;
   network: Network;
@@ -18,6 +26,7 @@ export interface MirrorEvent {
   payload: unknown;
   txHash: string;
   eventIndex: number;
+  source: "mock" | "rpc";
   createdAt: string;
 }
 
@@ -33,9 +42,25 @@ export interface EventQuery {
   network?: Network;
   contractId?: string;
   topic?: string;
+  txHash?: string;
+  source?: "mock" | "rpc";
   fromLedger?: number;
   toLedger?: number;
+  fromDate?: string;
+  toDate?: string;
   limit?: number;
+}
+
+export interface SyncRun {
+  id: number;
+  provider: "mock" | "rpc";
+  status: "running" | "success" | "failed";
+  contractsScanned: number;
+  fetchedEvents: number;
+  insertedEvents: number;
+  error: string | null;
+  startedAt: string;
+  finishedAt: string | null;
 }
 
 export interface ProviderEvent {
@@ -47,4 +72,5 @@ export interface ProviderEvent {
   payload: unknown;
   txHash: string;
   eventIndex: number;
+  source: "mock" | "rpc";
 }

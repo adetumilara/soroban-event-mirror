@@ -19,7 +19,7 @@ flowchart LR
 
 ## Current Flow
 
-The API stores contract registrations in SQLite. `POST /sync/run` asks the configured provider for events for each registered contract after its latest checkpoint. The mock provider emits a deterministic heartbeat event so local development works without RPC credentials.
+The API stores contract registrations in SQLite. `POST /sync/run` creates a persisted sync run, asks the configured provider for events for each registered contract after its latest checkpoint, writes normalized events, and updates the run status. The mock provider emits realistic stream lifecycle events so local development works without RPC credentials.
 
 ## Provider Boundary
 

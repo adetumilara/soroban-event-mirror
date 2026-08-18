@@ -1,6 +1,6 @@
 :root {
   color: #17202a;
-  background: #f4f7f8;
+  background: #f3f6f7;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 }
 
@@ -18,16 +18,28 @@ select {
   font: inherit;
 }
 
+button {
+  cursor: pointer;
+}
+
 .shell {
   min-height: 100vh;
   padding: 28px;
 }
 
-.topbar {
-  align-items: center;
+.topbar,
+.panelHeader,
+.timelineHeader,
+.detailTitle,
+.drawerHeader {
+  align-items: flex-start;
   display: flex;
   justify-content: space-between;
-  margin-bottom: 22px;
+}
+
+.topbar {
+  align-items: center;
+  margin-bottom: 14px;
 }
 
 .eyebrow {
@@ -53,6 +65,7 @@ h1 {
 
 h2 {
   font-size: 1.05rem;
+  margin-bottom: 0;
 }
 
 h3 {
@@ -62,13 +75,11 @@ h3 {
 .iconButton,
 .syncButton,
 form button,
-.filters button {
+.filters button,
+.ghostButton {
   align-items: center;
-  background: #133c55;
   border: 0;
   border-radius: 7px;
-  color: white;
-  cursor: pointer;
   display: inline-flex;
   font-weight: 700;
   gap: 8px;
@@ -76,10 +87,50 @@ form button,
   padding: 0 14px;
 }
 
+.iconButton,
+.syncButton,
+form button,
+.filters button {
+  background: #133c55;
+  color: white;
+}
+
 .iconButton {
   justify-content: center;
   padding: 0;
   width: 40px;
+}
+
+.ghostButton {
+  background: #eef4f5;
+  color: #254653;
+  white-space: nowrap;
+}
+
+.providerBanner {
+  align-items: center;
+  border: 1px solid #d9e2e5;
+  border-radius: 8px;
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 11px 13px;
+}
+
+.providerBanner.mock {
+  background: #fff8e8;
+  border-color: #ead6a6;
+  color: #684a12;
+}
+
+.providerBanner.rpc {
+  background: #eaf6ef;
+  border-color: #b8dec9;
+  color: #1c684e;
+}
+
+.providerBanner span {
+  font-size: 0.88rem;
 }
 
 .statsGrid {
@@ -119,7 +170,9 @@ form button,
   width: 18px;
 }
 
-.statCard span {
+.statCard span,
+.miniMetric span,
+.copyRow span {
   color: #5d6f78;
   display: block;
   font-size: 0.82rem;
@@ -133,9 +186,16 @@ form button,
 }
 
 .workspace {
+  align-items: start;
   display: grid;
   gap: 16px;
   grid-template-columns: 360px minmax(0, 1fr);
+}
+
+.sidebar,
+.mainColumn {
+  display: grid;
+  gap: 16px;
 }
 
 .panel {
@@ -143,9 +203,6 @@ form button,
 }
 
 .panelHeader {
-  align-items: flex-start;
-  display: flex;
-  justify-content: space-between;
   margin-bottom: 16px;
 }
 
@@ -160,7 +217,10 @@ form button,
 }
 
 .form,
-.filters {
+.filters,
+.contractList,
+.runList,
+.copyRows {
   display: grid;
   gap: 12px;
 }
@@ -184,19 +244,28 @@ select {
   width: 100%;
 }
 
-.registered {
-  border-top: 1px solid #e3eaed;
-  margin-top: 18px;
-  padding-top: 16px;
-}
-
 .contractRow {
+  align-items: center;
+  background: #ffffff;
   border: 1px solid #e1e8eb;
   border-radius: 7px;
+  color: inherit;
+  display: flex;
+  justify-content: space-between;
+  padding: 10px;
+  text-align: left;
+  width: 100%;
+}
+
+.contractRow.selected {
+  background: #eef7f5;
+  border-color: #9fd2c4;
+}
+
+.contractRow span {
   display: grid;
   gap: 4px;
-  margin-top: 8px;
-  padding: 10px;
+  min-width: 0;
 }
 
 code {
@@ -206,9 +275,49 @@ code {
   overflow-wrap: anywhere;
 }
 
+.detailPanel {
+  display: grid;
+  gap: 16px;
+}
+
+.emptyDetail {
+  align-items: center;
+  display: flex;
+  gap: 12px;
+}
+
+.detailTitle {
+  gap: 16px;
+}
+
+.detailGrid {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.miniMetric {
+  background: #f6fafb;
+  border: 1px solid #e1e9ec;
+  border-radius: 7px;
+  min-height: 72px;
+  padding: 11px;
+}
+
+.miniMetric strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.topicStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .filters {
   align-items: end;
-  grid-template-columns: minmax(220px, 1fr) auto;
+  grid-template-columns: minmax(180px, 1.2fr) minmax(170px, 1fr) 120px 120px 120px auto;
   margin-bottom: 12px;
 }
 
@@ -259,7 +368,7 @@ code {
 
 table {
   border-collapse: collapse;
-  min-width: 840px;
+  min-width: 920px;
   width: 100%;
 }
 
@@ -271,6 +380,14 @@ td {
   vertical-align: top;
 }
 
+tbody tr {
+  cursor: pointer;
+}
+
+tbody tr:hover {
+  background: #f7fbfb;
+}
+
 th {
   background: #f6fafb;
   color: #536a75;
@@ -278,15 +395,109 @@ th {
   text-transform: uppercase;
 }
 
-.topic {
-  background: #eef6f4;
-  border: 1px solid #cbe5dd;
+.topic,
+.sourceBadge,
+.runStatus {
   border-radius: 999px;
-  color: #1f6d58;
   display: inline-flex;
   font-size: 0.78rem;
   font-weight: 700;
   padding: 4px 8px;
+}
+
+.topic {
+  background: #eef6f4;
+  border: 1px solid #cbe5dd;
+  color: #1f6d58;
+}
+
+.sourceBadge.mock {
+  background: #fff7e6;
+  color: #7a5300;
+}
+
+.sourceBadge.rpc {
+  background: #e9f1ff;
+  color: #244f91;
+}
+
+.runRow {
+  align-items: center;
+  border: 1px solid #e1e8eb;
+  border-radius: 7px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: 86px 48px 70px 100px 100px minmax(130px, 1fr);
+  padding: 10px;
+}
+
+.runRow span:last-child {
+  align-items: center;
+  display: inline-flex;
+  gap: 6px;
+}
+
+.runStatus.success {
+  background: #eaf6ef;
+  color: #1c684e;
+}
+
+.runStatus.failed {
+  background: #fff0ed;
+  color: #9c2f1f;
+}
+
+.runStatus.running {
+  background: #eef4f5;
+  color: #254653;
+}
+
+.drawerBackdrop {
+  background: rgba(12, 27, 34, 0.32);
+  inset: 0;
+  position: fixed;
+}
+
+.drawer {
+  background: #ffffff;
+  box-shadow: -18px 0 44px rgba(20, 37, 47, 0.18);
+  display: grid;
+  gap: 16px;
+  height: 100vh;
+  margin-left: auto;
+  max-width: 560px;
+  overflow: auto;
+  padding: 22px;
+  width: min(560px, 100%);
+}
+
+.copyRow {
+  border: 1px solid #e1e8eb;
+  border-radius: 7px;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  padding: 10px;
+}
+
+.jsonLabel pre {
+  background: #101820;
+  border-radius: 8px;
+  color: #d8f3e8;
+  font-size: 0.82rem;
+  margin: 0;
+  overflow: auto;
+  padding: 14px;
+}
+
+@media (max-width: 1180px) {
+  .filters {
+    grid-template-columns: 1fr 1fr 1fr;
+  }
+
+  .detailGrid {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 @media (max-width: 980px) {
@@ -295,7 +506,7 @@ th {
     grid-template-columns: 1fr 1fr;
   }
 
-  .timelinePanel {
+  .mainColumn {
     grid-column: 1 / -1;
   }
 }
@@ -307,7 +518,16 @@ th {
 
   .statsGrid,
   .workspace,
-  .filters {
+  .filters,
+  .detailGrid,
+  .runRow,
+  .copyRow {
     grid-template-columns: 1fr;
+  }
+
+  .providerBanner,
+  .detailTitle {
+    align-items: flex-start;
+    flex-direction: column;
   }
 }

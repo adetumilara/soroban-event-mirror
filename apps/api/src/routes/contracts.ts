@@ -15,6 +15,20 @@ export function contractsRouter(repos: ReturnType<typeof createRepositories>) {
     res.json({ contracts: repos.listContracts() });
   });
 
+  router.get("/:id", (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) {
+      return res.status(400).json({ error: "Contract id must be an integer" });
+    }
+
+    const contract = repos.getContract(id);
+    if (!contract) {
+      return res.status(404).json({ error: "Contract not found" });
+    }
+
+    return res.json({ contract });
+  });
+
   router.post("/", (req, res) => {
     const parsed = contractSchema.safeParse(req.body);
     if (!parsed.success) {

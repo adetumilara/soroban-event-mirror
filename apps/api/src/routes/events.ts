@@ -6,8 +6,12 @@ const querySchema = z.object({
   network: z.enum(["testnet", "mainnet"]).optional(),
   contractId: z.string().optional(),
   topic: z.string().optional(),
+  txHash: z.string().optional(),
+  source: z.enum(["mock", "rpc"]).optional(),
   fromLedger: z.coerce.number().int().nonnegative().optional(),
   toLedger: z.coerce.number().int().nonnegative().optional(),
+  fromDate: z.string().datetime().optional(),
+  toDate: z.string().datetime().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50)
 });
 

@@ -25,6 +25,7 @@ Unique key: `(network, contract_id)`
 | `payload_json` | JSON payload |
 | `tx_hash` | Source transaction hash |
 | `event_index` | Event index within transaction |
+| `source` | `mock` or `rpc` provider source |
 | `created_at` | Mirror insertion timestamp |
 
 Unique key: `(network, tx_hash, event_index)`
@@ -40,3 +41,17 @@ Unique key: `(network, tx_hash, event_index)`
 | `last_synced_at` | Last sync timestamp |
 
 Checkpoints are per contract and network.
+
+## `sync_runs`
+
+| Column | Purpose |
+| --- | --- |
+| `id` | Local primary key |
+| `provider` | Provider mode used for the run |
+| `status` | `running`, `success`, or `failed` |
+| `contracts_scanned` | Registered contracts considered |
+| `fetched_events` | Events returned by the provider |
+| `inserted_events` | New rows inserted after dedupe |
+| `error` | Failure message when status is failed |
+| `started_at` | Run start timestamp |
+| `finished_at` | Run completion timestamp |

@@ -1,14 +1,35 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Activity, Database, Play, RefreshCcw, Search, Server, Wifi } from "lucide-react";
-import { api, type MirrorContract, type MirrorEvent, type Network, type Stats } from "./api";
+import {
+  Activity,
+  Braces,
+  Clock3,
+  Copy,
+  Database,
+  ExternalLink,
+  Play,
+  RefreshCcw,
+  Search,
+  Server,
+  Wifi
+} from "lucide-react";
+import {
+  api,
+  type ContractDetail,
+  type MirrorContract,
+  type MirrorEvent,
+  type Network,
+  type Stats,
+  type SyncRun
+} from "./api";
 import "./styles.css";
 
 const initialStats: Stats = {
   mirroredContracts: 0,
   storedEvents: 0,
   latestLedger: 0,
-  lastSyncTime: null
+  lastSyncTime: null,
+  provider: "mock"
 };
 
 function App() {
@@ -16,25 +37,45 @@ function App() {
   const [contractId, setContractId] = useState("");
   const [label, setLabel] = useState("");
   const [topic, setTopic] = useState("");
+  const [txHash, setTxHash] = useState("");
+  const [fromLedger, setFromLedger] = useState("");
+  const [toLedger, setToLedger] = useState("");
+  const [source, setSource] = useState<"" | "mock" | "rpc">("");
+  const [selectedContractId, setSelectedContractId] = useState<number | null>(null);
+  const [selectedContract, setSelectedContract] = useState<ContractDetail | null>(null);
+  const [selectedEvent, setSelectedEvent] = useState<MirrorEvent | null>(null);
   const [contracts, setContracts] = useState<MirrorContract[]>([]);
   const [events, setEvents] = useState<MirrorEvent[]>([]);
+  const [syncRuns, setSyncRuns] = useState<SyncRun[]>([]);
   const [stats, setStats] = useState<Stats>(initialStats);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
 
-  async function load(queryNetwork = network, queryTopic = topic) {
+  async function load() {
     setLoading(true);
     setError(null);
     try {
-      const [statsResult, contractsResult, eventsResult] = await Promise.all([
+      const query = cleanQuery({
+        network,
+        topic,
+        txHash,
+        source,
+        fromLedger,
+        toLedger,
+        contractId: selectedContract?.contractId ?? ""
+      });
+      const [statsResult, contractsResult, eventsResult, runsResult] = await Promise.all([
         api.stats(),
         api.contracts(),
-        api.events({ network: queryNetwork, ...(queryTopic ? { topic: queryTopic } : {}) })
+        api.events(query),
+        api.syncRuns()
       ]);
       setStats(statsResult.stats);
       setContracts(contractsResult.contracts);
       setEvents(eventsResult.events);
+      setSyncRuns(runsResult.runs);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unable to reach the API");
     } finally {
@@ -42,19 +83,38 @@ function App() {
     }
   }
 
+  async function loadContract(id: number | null) {
+    setSelectedContractId(id);
+    if (id === null) {
+      setSelectedContract(null);
+      return;
+    }
+    try {
+      const result = await api.contract(id);
+      setSelectedContract(result.contract);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Unable to load contract");
+    }
+  }
+
   useEffect(() => {
     void load();
   }, []);
+
+  useEffect(() => {
+    void load();
+  }, [network, selectedContract?.contractId]);
 
   async function registerContract(event: React.FormEvent) {
     event.preventDefault();
     setMessage(null);
     setError(null);
     try {
-      await api.registerContract({ network, contractId, label: label || undefined });
+      const result = await api.registerContract({ network, contractId, label: label || undefined });
       setContractId("");
       setLabel("");
       setMessage("Contract registered. Run sync to mirror the next event batch.");
+      await loadContract(result.contract.id);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Registration failed");
@@ -66,11 +126,19 @@ function App() {
     setError(null);
     try {
       const result = await api.runSync();
-      setMessage(`Sync complete: ${result.sync.insertedEvents} new event(s) stored.`);
+      setMessage(`Sync run #${result.sync.run.id} stored ${result.sync.insertedEvents} new event(s).`);
+      if (selectedContractId !== null) await loadContract(selectedContractId);
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sync failed");
+      await load();
     }
+  }
+
+  async function copy(value: string, key: string) {
+    await navigator.clipboard.writeText(value);
+    setCopied(key);
+    window.setTimeout(() => setCopied(null), 1400);
   }
 
   const filteredContracts = useMemo(
@@ -90,6 +158,15 @@ function App() {
         </button>
       </header>
 
+      <div className={`providerBanner ${stats.provider}`}>
+        <strong>{stats.provider === "mock" ? "Mock provider active" : "RPC provider active"}</strong>
+        <span>
+          {stats.provider === "mock"
+            ? "Local demo data is generated by the mock provider. The production RPC provider remains a tracked roadmap item."
+            : "Events are being requested from the configured Soroban RPC provider."}
+        </span>
+      </div>
+
       <section className="statsGrid" aria-label="Mirror statistics">
         <StatCard icon={<Server />} label="Mirrored contracts" value={stats.mirroredContracts.toString()} />
         <StatCard icon={<Database />} label="Stored events" value={stats.storedEvents.toString()} />
@@ -98,107 +175,298 @@ function App() {
       </section>
 
       <section className="workspace">
-        <div className="panel">
-          <div className="panelHeader">
-            <h2>Register contract</h2>
+        <aside className="sidebar">
+          <div className="panel">
+            <div className="panelHeader">
+              <h2>Register contract</h2>
+            </div>
+            <form className="form" onSubmit={registerContract}>
+              <label>
+                Network
+                <select value={network} onChange={(event) => setNetwork(event.target.value as Network)}>
+                  <option value="testnet">testnet</option>
+                  <option value="mainnet">mainnet</option>
+                </select>
+              </label>
+              <label>
+                Contract ID
+                <input
+                  value={contractId}
+                  onChange={(event) => setContractId(event.target.value)}
+                  placeholder="C..."
+                  required
+                />
+              </label>
+              <label>
+                Label
+                <input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Payments contract" />
+              </label>
+              <button type="submit">Register</button>
+            </form>
           </div>
-          <form className="form" onSubmit={registerContract}>
-            <label>
-              Network
-              <select value={network} onChange={(event) => setNetwork(event.target.value as Network)}>
-                <option value="testnet">testnet</option>
-                <option value="mainnet">mainnet</option>
-              </select>
-            </label>
-            <label>
-              Contract ID
-              <input
-                value={contractId}
-                onChange={(event) => setContractId(event.target.value)}
-                placeholder="C..."
-                required
-              />
-            </label>
-            <label>
-              Label
-              <input value={label} onChange={(event) => setLabel(event.target.value)} placeholder="Payments contract" />
-            </label>
-            <button type="submit">Register</button>
-          </form>
 
-          <div className="registered">
-            <h3>Registered on {network}</h3>
+          <div className="panel">
+            <div className="panelHeader">
+              <h2>Contracts</h2>
+            </div>
             {filteredContracts.length === 0 ? (
               <p className="muted">No contracts registered for this network yet.</p>
             ) : (
-              filteredContracts.map((contract) => (
-                <div className="contractRow" key={contract.id}>
-                  <strong>{contract.label ?? "Unlabeled contract"}</strong>
-                  <code>{shorten(contract.contractId)}</code>
-                </div>
-              ))
+              <div className="contractList">
+                {filteredContracts.map((contract) => (
+                  <button
+                    className={contract.id === selectedContractId ? "contractRow selected" : "contractRow"}
+                    key={contract.id}
+                    onClick={() => loadContract(contract.id)}
+                  >
+                    <span>
+                      <strong>{contract.label ?? "Unlabeled contract"}</strong>
+                      <code>{shorten(contract.contractId)}</code>
+                    </span>
+                    <ExternalLink size={15} />
+                  </button>
+                ))}
+              </div>
             )}
           </div>
-        </div>
+        </aside>
 
-        <div className="panel timelinePanel">
-          <div className="panelHeader timelineHeader">
-            <div>
-              <h2>Event timeline</h2>
-              <p className="muted">Local mirror data from the API. Mock events are labeled with `mock.*` topics.</p>
-            </div>
-            <button className="syncButton" onClick={runSync}>
-              <Play size={16} />
-              Run sync
-            </button>
-          </div>
+        <section className="mainColumn">
+          <ContractDetailPanel contract={selectedContract} onCopy={copy} copied={copied} />
 
-          <div className="filters">
-            <label>
-              Topic filter
-              <div className="searchInput">
-                <Search size={16} />
-                <input value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="deposit" />
+          <div className="panel">
+            <div className="panelHeader timelineHeader">
+              <div>
+                <h2>Event timeline</h2>
+                <p className="muted">Searchable local mirror data from the API.</p>
               </div>
-            </label>
-            <button onClick={() => load(network, topic)}>Search</button>
+              <button className="syncButton" onClick={runSync}>
+                <Play size={16} />
+                Run sync
+              </button>
+            </div>
+
+            <div className="filters">
+              <label>
+                Topic
+                <div className="searchInput">
+                  <Search size={16} />
+                  <input value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="deposit" />
+                </div>
+              </label>
+              <label>
+                Tx hash
+                <input value={txHash} onChange={(event) => setTxHash(event.target.value)} placeholder="mock-testnet" />
+              </label>
+              <label>
+                From ledger
+                <input value={fromLedger} onChange={(event) => setFromLedger(event.target.value)} inputMode="numeric" />
+              </label>
+              <label>
+                To ledger
+                <input value={toLedger} onChange={(event) => setToLedger(event.target.value)} inputMode="numeric" />
+              </label>
+              <label>
+                Source
+                <select value={source} onChange={(event) => setSource(event.target.value as "" | "mock" | "rpc")}>
+                  <option value="">any</option>
+                  <option value="mock">mock</option>
+                  <option value="rpc">rpc</option>
+                </select>
+              </label>
+              <button onClick={() => load()}>Search</button>
+            </div>
+
+            {message && <div className="notice">{message}</div>}
+            {error && <div className="error">{error}</div>}
+            {loading ? (
+              <div className="state">Loading mirror data...</div>
+            ) : events.length === 0 ? (
+              <div className="state">No events match this filter yet.</div>
+            ) : (
+              <div className="tableWrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Ledger</th>
+                      <th>Topic</th>
+                      <th>Source</th>
+                      <th>Contract</th>
+                      <th>Payload</th>
+                      <th>Closed</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {events.map((event) => (
+                      <tr key={event.id} onClick={() => setSelectedEvent(event)}>
+                        <td>{event.ledger.toLocaleString()}</td>
+                        <td><span className="topic">{event.topic}</span></td>
+                        <td><span className={`sourceBadge ${event.source}`}>{event.source}</span></td>
+                        <td><code>{shorten(event.contractId)}</code></td>
+                        <td><code>{JSON.stringify(event.payload)}</code></td>
+                        <td>{formatDate(event.ledgerClosedAt)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </div>
 
-          {message && <div className="notice">{message}</div>}
-          {error && <div className="error">{error}</div>}
-          {loading ? (
-            <div className="state">Loading mirror data...</div>
-          ) : events.length === 0 ? (
-            <div className="state">No events match this filter yet.</div>
-          ) : (
-            <div className="tableWrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Ledger</th>
-                    <th>Topic</th>
-                    <th>Contract</th>
-                    <th>Payload</th>
-                    <th>Closed</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {events.map((event) => (
-                    <tr key={event.id}>
-                      <td>{event.ledger.toLocaleString()}</td>
-                      <td><span className="topic">{event.topic}</span></td>
-                      <td><code>{shorten(event.contractId)}</code></td>
-                      <td><code>{JSON.stringify(event.payload)}</code></td>
-                      <td>{formatDate(event.ledgerClosedAt)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
+          <SyncHistory runs={syncRuns} />
+        </section>
       </section>
+
+      {selectedEvent && (
+        <EventDrawer event={selectedEvent} onClose={() => setSelectedEvent(null)} onCopy={copy} copied={copied} />
+      )}
     </main>
+  );
+}
+
+function ContractDetailPanel({
+  contract,
+  onCopy,
+  copied
+}: {
+  contract: ContractDetail | null;
+  onCopy: (value: string, key: string) => void;
+  copied: string | null;
+}) {
+  if (!contract) {
+    return (
+      <div className="panel detailPanel emptyDetail">
+        <Braces size={21} />
+        <div>
+          <h2>Contract detail</h2>
+          <p className="muted">Select a registered contract to inspect checkpoint, event count, and recent topics.</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="panel detailPanel">
+      <div className="detailTitle">
+        <div>
+          <h2>{contract.label ?? "Unlabeled contract"}</h2>
+          <code>{contract.contractId}</code>
+        </div>
+        <button className="ghostButton" onClick={() => onCopy(contract.contractId, `contract-${contract.id}`)}>
+          <Copy size={15} />
+          {copied === `contract-${contract.id}` ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <div className="detailGrid">
+        <MiniMetric label="Events" value={contract.eventCount.toString()} />
+        <MiniMetric label="Latest event ledger" value={contract.latestEventLedger?.toLocaleString() ?? "none"} />
+        <MiniMetric label="Checkpoint" value={contract.checkpoint?.latestLedger.toLocaleString() ?? "none"} />
+        <MiniMetric label="Last event" value={contract.latestEventAt ? formatDate(contract.latestEventAt) : "none"} />
+      </div>
+      <div className="topicStrip">
+        {contract.recentTopics.length === 0 ? (
+          <span className="muted">No topics stored yet.</span>
+        ) : (
+          contract.recentTopics.map((item) => (
+            <span className="topic" key={item.topic}>{item.topic} · {item.count}</span>
+          ))
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SyncHistory({ runs }: { runs: SyncRun[] }) {
+  return (
+    <div className="panel">
+      <div className="panelHeader">
+        <div>
+          <h2>Sync history</h2>
+          <p className="muted">Persisted sync runs from the backend.</p>
+        </div>
+      </div>
+      {runs.length === 0 ? (
+        <div className="state">No sync runs have been recorded yet.</div>
+      ) : (
+        <div className="runList">
+          {runs.map((run) => (
+            <div className="runRow" key={run.id}>
+              <span className={`runStatus ${run.status}`}>{run.status}</span>
+              <strong>#{run.id}</strong>
+              <span>{run.provider}</span>
+              <span>{run.contractsScanned} contracts</span>
+              <span>{run.insertedEvents} inserted</span>
+              <span><Clock3 size={14} /> {formatDate(run.startedAt)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function EventDrawer({
+  event,
+  onClose,
+  onCopy,
+  copied
+}: {
+  event: MirrorEvent;
+  onClose: () => void;
+  onCopy: (value: string, key: string) => void;
+  copied: string | null;
+}) {
+  return (
+    <div className="drawerBackdrop" onClick={onClose}>
+      <aside className="drawer" onClick={(click) => click.stopPropagation()}>
+        <div className="drawerHeader">
+          <div>
+            <p className="eyebrow">Event #{event.id}</p>
+            <h2>{event.topic}</h2>
+          </div>
+          <button className="iconButton" onClick={onClose} aria-label="Close event detail">x</button>
+        </div>
+        <div className="detailGrid">
+          <MiniMetric label="Ledger" value={event.ledger.toLocaleString()} />
+          <MiniMetric label="Index" value={event.eventIndex.toString()} />
+          <MiniMetric label="Network" value={event.network} />
+          <MiniMetric label="Source" value={event.source} />
+        </div>
+        <div className="copyRows">
+          <CopyRow label="Contract" value={event.contractId} onCopy={onCopy} copied={copied} copyKey={`event-contract-${event.id}`} />
+          <CopyRow label="Tx hash" value={event.txHash} onCopy={onCopy} copied={copied} copyKey={`event-tx-${event.id}`} />
+        </div>
+        <label className="jsonLabel">
+          Payload
+          <pre>{JSON.stringify(event.payload, null, 2)}</pre>
+        </label>
+      </aside>
+    </div>
+  );
+}
+
+function CopyRow({
+  label,
+  value,
+  onCopy,
+  copied,
+  copyKey
+}: {
+  label: string;
+  value: string;
+  onCopy: (value: string, key: string) => void;
+  copied: string | null;
+  copyKey: string;
+}) {
+  return (
+    <div className="copyRow">
+      <span>{label}</span>
+      <code>{value}</code>
+      <button className="ghostButton" onClick={() => onCopy(value, copyKey)}>
+        <Copy size={14} />
+        {copied === copyKey ? "Copied" : "Copy"}
+      </button>
+    </div>
   );
 }
 
@@ -210,6 +478,19 @@ function StatCard({ icon, label, value }: { icon: React.ReactNode; label: string
       <strong>{value}</strong>
     </div>
   );
+}
+
+function MiniMetric({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="miniMetric">
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </div>
+  );
+}
+
+function cleanQuery(values: Record<string, string>) {
+  return Object.fromEntries(Object.entries(values).filter(([, value]) => value.trim() !== ""));
 }
 
 function shorten(value: string) {

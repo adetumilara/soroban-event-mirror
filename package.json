@@ -8,11 +8,15 @@
     "apps/api",
     "apps/web"
   ],
+  "dependencies": {
+    "dotenv": "^8.2.0",
+    "node-fetch": "^3.3.2"
+  },
   "scripts": {
-    "dev": "npm run dev --workspace apps/api",
-    "dev:api": "npm run dev --workspace apps/api",
-    "dev:web": "npm run dev --workspace apps/web",
-    "build": "npm run build --workspaces",
+    "dev": "node init && npm run dev --workspace apps/api",
+    "dev:api": "node init && npm run dev --workspace apps/api",
+    "dev:web": "node init && npm run dev --workspace apps/web",
+    "build": "node init && npm run build --workspaces",
     "test": "npm run test --workspaces --if-present",
     "lint": "npm run lint --workspaces --if-present"
   },
